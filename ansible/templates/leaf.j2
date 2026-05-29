@@ -1,0 +1,140 @@
+
+hostname {{ inventory_hostname }}
+
+{# Enable features #}
+feature bgp
+feature nv overlay
+feature vn-segment-vlan-based
+feature interface-vlan
+feature lacp
+feature nxapi
+nv overlay evpn
+
+{# Interface Configuration #}
+interface mgmt0
+  vrf member management
+  ip address {{ mgmt_ip }}
+  no shutdown
+
+interface loopback0
+  description ** Router-ID **
+  ip address {{ lo0_ip }}/32
+  no shutdown
+
+interface loopback1
+  description ** VTEP NVE **
+  ip address {{ lo1_ip }}/32
+  no shutdown
+
+interface {{ uplink_interface_1 }}
+  description ** to dc1-spine-01 Eth1/1 **
+  no switchport
+  mtu 9216
+  ip address {{ p2p_ip_1 }}/31
+  no shutdown
+
+interface {{ uplink_interface_2 }}
+  description ** to dc1-spine-02 Eth1/1 **
+  no switchport
+  mtu 9216
+  ip address {{ p2p_ip_2 }}/31
+  no shutdown
+
+{# To redistribute Lo0 and Lo1 address in BGP#}
+route-map PERMIT_LOOPBACK permit 10
+  match interface loopback0 loopback1
+
+{# BGP Configuration Underlay and Overlay #}
+router bgp {{ bgp_as }}
+  router-id {{ lo0_ip }}
+  log-neighbor-changes
+
+  address-family ipv4 unicast
+    redistribute direct route-map PERMIT_LOOPBACK
+
+  neighbor {{ p2p_ip_1_peer }}
+    remote-as {{ bgp_as_spine }}
+    description dc1-spine-01
+    address-family ipv4 unicast
+
+  neighbor {{ p2p_ip_2_peer }}
+    remote-as {{ bgp_as_spine }}
+    description dc1-spine-02
+    address-family ipv4 unicast
+
+  neighbor {{ spine1_lo0_ip }}
+    remote-as {{ bgp_as_spine }}
+    description EVPN-dc1-spine-01
+    update-source loopback0
+    ebgp-multihop 2
+    address-family l2vpn evpn
+      send-community both
+
+  neighbor {{ spine2_lo0_ip }}
+    remote-as {{ bgp_as_spine }}
+    description EVPN-dc1-spine-02
+    update-source loopback0
+    ebgp-multihop 2
+    address-family l2vpn evpn
+      send-community both
+
+{# VLAN Configuration and VNI mapping#}
+{% for vlan in vlans%}
+vlan {{ vlan.id }}
+  name {{ vlan.name }}
+  vn-segment {{ vlan.id + 10000 }}
+{% endfor %}
+
+{# VRF Configuration per Tenant #}
+{% for vrf in vrfs %}
+vrf context {{ vrf.name }}
+  vni {{ vrf.l3_vni }}
+  rd auto
+  address-family ipv4 unicast
+    route-target both auto
+    route-target both auto evpn
+
+{# L3VNI VLAN Configuration for L3 Traffic Forwarding #}
+vlan {{ vrf.l3_vlan }}
+  name L3VNI-{{ vrf.name }}
+  vn-segment {{ vrf.l3_vni }}
+
+{# L3VNI Interface Configuration and Mapping #}
+interface Vlan{{ vrf.l3_vlan }}
+  vrf member {{ vrf.name }}
+  ip forward
+  no shutdown
+{% endfor %}
+
+fabric forwarding anycast-gateway-mac 0000.dead.beef
+
+{# SVI Configuration and its VRF Config #}
+{% for vlan in vlans%}
+interface Vlan{{ vlan.id }}
+  vrf member {{ vlan.vrf}}
+  ip address {{ vlan.ip }}/24
+  fabric forwarding mode anycast-gateway
+  no shutdown
+{% endfor %}
+
+{# VTEP interface configuration #}
+interface {{ nve_interface }}
+  no shutdown
+  host-reachability protocol bgp
+  source-interface loopback1
+  {% for vlan in vlans %}
+  member vni {{ vlan.id + 10000 }}
+    ingress-replication protocol bgp
+  {% endfor %}
+  {% for vrf in vrfs %}
+  member vni {{ vrf.l3_vni }} associate-vrf
+  {% endfor %}
+
+{# EVPN Config #}
+evpn
+{% for vlan in vlans%}
+  vni {{ vlan.id + 10000 }} l2
+    rd auto
+    route-target import auto
+    route-target export auto
+{% endfor %}
