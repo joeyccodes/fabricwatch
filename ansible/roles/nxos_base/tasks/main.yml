@@ -1,0 +1,25 @@
+---
+# roles/nxos_base/tasks/main.yml
+
+- name: Render base config from template
+  ansible.builtin.template:
+    src: nexus_base.j2
+    dest: "/tmp/{{ inventory_hostname }}_base.cfg"
+    trim_blocks: true
+    lstrip_blocks: true
+  delegate_to: localhost
+  changed_when: false
+  check_mode: false
+
+- name: Push base config to Nexus
+  cisco.nxos.nxos_config:
+    src: "/tmp/{{ inventory_hostname }}_base.cfg"
+    backup: true
+    match: line
+    replace: line
+  register: push_result
+
+- name: Save running-config to startup-config (only if changed)
+  cisco.nxos.nxos_config:
+    save_when: always
+  when: push_result.changed

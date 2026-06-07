@@ -1,0 +1,104 @@
+{# ===== nexus_leaf_base.j2 ===== #}
+
+{# Hostname #}
+hostname {{ hostname }}
+
+boot nxos bootflash:///{{ boot_image }}
+
+{# Enable features #}
+
+{% if nxos_role == 'spine' %}
+feature bgp
+feature interface-vlan
+feature lacp
+feature nxapi
+nv overlay evpn
+{% else %}
+feature bgp
+feature nv overlay
+feature vn-segment-vlan-based
+feature interface-vlan
+feature lacp
+feature nxapi
+nv overlay evpn
+{% endif %}
+
+ip domain-name {{ domain_name }}
+
+{# Management interface #}
+{# vrf context management
+  ip route 0.0.0.0/0 {{ mgmt_gateway }} #}
+
+{# interface mgmt0
+  vrf member management
+  ip address {{ mgmt_ip }}
+  no shutdown #}
+
+{# Loopback interfaces #}
+interface loopback0
+  description ** Router-ID **
+  ip address {{ router_id }}/32
+  no shutdown
+
+{% if vtep_ip is defined and vtep_ip != 'N/A' %}
+interface loopback1
+  description ** VTEP NVE **
+  ip address {{ vtep_ip }}/32
+  no shutdown
+{% endif %}
+
+{# P2P uplinks #}
+{% for link in p2p_links %}
+interface {{ link.interface }}
+  description ** to {{ link.remote_device }} {{ link.remote_interface }} **
+  no switchport
+  mtu 9216
+  ip address {{ link.ip }}
+  no shutdown
+{% endfor %}
+
+{% if nxos_role == 'spine' %}
+route-map NEXT-HOP-UNCH permit 10
+  set ip next-hop unchanged
+{% endif %}
+
+route-map PERMIT_LOOPBACK permit 10
+  match interface loopback0 {%if vtep_ip is defined and vtep_ip != 'N/A' %} loopback1 {% endif %}
+
+{# BGP underlay + overlay #}
+router bgp {{ asn }}
+  router-id {{ router_id }}
+  log-neighbor-changes
+
+  address-family ipv4 unicast
+    redistribute direct route-map PERMIT_LOOPBACK
+
+{% if nxos_role == 'spine' %}
+  address-family l2vpn evpn
+    nexthop route-map NEXT-HOP-UNCH
+    retain route-target all
+{% endif %}
+
+{# BGP Underlay #}
+{% for neighbor in bgp_underlay_neighbors %}
+  neighbor {{ neighbor.ip }}
+    remote-as {{ neighbor.remote_asn }}
+    description {{ neighbor.description }}
+    address-family ipv4 unicast
+{% endfor %}
+
+{# BGP Overlay #}
+{% for neighbor in bgp_overlay_neighbors %}
+  neighbor {{ neighbor.ip }}
+    remote-as {{ neighbor.remote_asn }}
+    description {{ neighbor.description }}
+    update-source loopback0
+    ebgp-multihop 2
+    address-family l2vpn evpn
+{% if nxos_role != 'spine' %}
+      rewrite-evpn-rt-asn
+{% else %}
+      route-map NEXT-HOP-UNCH out
+{% endif %}
+      send-community both
+{% endfor %}

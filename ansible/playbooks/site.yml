@@ -1,0 +1,12 @@
+---
+- name: Configure Nexus C9000 Fabric
+  hosts: all
+  gather_facts: false
+  roles:
+    - nxos_base
+
+- name: Configure VXLAN
+  hosts: all
+  gather_facts: false
+  roles:
+    - nxos_vxlan

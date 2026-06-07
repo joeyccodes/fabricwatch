@@ -1,0 +1,42 @@
+# host_vars/hdc-spine-02.yml
+hostname: hdc-spine-02
+asn: 65000
+mgmt_ip: 192.168.12.202/24
+# mgmt_gateway: 192.168.12.1
+router_id: 10.255.1.2
+
+p2p_links:
+  - interface: Ethernet1/1
+    ip: 10.255.10.6/31
+    remote_device: hdc-leaf-01
+    remote_interface: Eth1/2
+  - interface: Ethernet1/2
+    ip: 10.255.10.8/31
+    remote_device: hdc-leaf-02
+    remote_interface: Eth1/2
+  - interface: Ethernet1/3
+    ip: 10.255.10.10/31
+    remote_device: hdc-leaf-03
+    remote_interface: Eth1/2
+
+bgp_underlay_neighbors:
+  - ip: 10.255.10.7
+    remote_asn: 65001
+    description: hdc-leaf-01
+  - ip: 10.255.10.9
+    remote_asn: 65002
+    description: hdc-leaf-02
+  - ip: 10.255.10.11
+    remote_asn: 65003
+    description: hdc-leaf-03
+
+bgp_overlay_neighbors:
+  - ip: 10.255.1.11
+    remote_asn: 65001
+    description: EVPN-hdc-leaf-01
+  - ip: 10.255.1.12
+    remote_asn: 65002
+    description: EVPN-hdc-leaf-02
+  - ip: 10.255.1.13
+    remote_asn: 65003
+    description: EVPN-hdc-leaf-03

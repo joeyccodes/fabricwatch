@@ -1,0 +1,37 @@
+---
+anycast_gateway_mac: "0000.dead.beef"
+
+tenants:
+  - name: TENANT-1
+    l3vni: 50001
+    l3vni_vlan: 3001
+    l3vni_name: L3VNI-TENANT1
+    rt: "50001:50001"
+    l2vnis:
+      - vlan: 10
+        name: SERVERS
+        vni: 10010
+        rt: "10010:10010"
+        gateway: "10.10.10.1/24"
+      - vlan: 20
+        name: T1-MGMT-HOSTS
+        vni: 10020
+        rt: "10020:10020"
+        gateway: "10.10.20.1/24"
+
+  - name: TENANT-2
+    l3vni: 50002
+    l3vni_vlan: 3002
+    l3vni_name: L3VNI-TENANT2
+    rt: "50002:50002"
+    l2vnis:
+      - vlan: 110
+        name: DEV
+        vni: 20010
+        rt: "20010:20010"
+        gateway: "192.168.10.1/24"
+      - vlan: 120
+        name: T2-MGMT-HOSTS
+        vni: 20020
+        rt: "20020:20020"
+        gateway: "192.168.20.1/24"

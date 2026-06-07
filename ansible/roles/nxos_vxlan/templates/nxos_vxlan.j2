@@ -1,0 +1,62 @@
+fabric forwarding anycast-gateway-mac {{ anycast_gateway_mac }}
+
+{% for tenant in tenants %}
+
+{% for l2vni in tenant.l2vnis %}
+vlan {{ l2vni.vlan }}
+  name {{ l2vni.name }}
+  vn-segment {{ l2vni.vni }}
+{% endfor %}
+
+vlan {{ tenant.l3vni_vlan }}
+  name {{ tenant.l3vni_name }}
+  vn-segment {{ tenant.l3vni }}
+
+vrf context {{ tenant.name }}
+  vni {{ tenant.l3vni }}
+  rd auto
+  address-family ipv4 unicast
+    route-target import {{ tenant.rt }}
+    route-target export {{ tenant.rt }}
+    route-target import {{ tenant.rt }} evpn
+    route-target export {{ tenant.rt }} evpn
+
+interface Vlan{{ tenant.l3vni_vlan }}
+  no shutdown
+  vrf member {{ tenant.name }}
+  ip forward
+
+{% for l2vni in tenant.l2vnis %}
+interface Vlan{{ l2vni.vlan }}
+  no shutdown
+  vrf member {{ tenant.name }}
+  ip address {{ l2vni.gateway }}
+  fabric forwarding mode anycast-gateway
+
+{% endfor %}
+
+{% endfor %}
+
+
+interface nve1
+  no shutdown
+  host-reachability protocol bgp
+  source-interface loopback1
+{% for tenant in tenants %}
+{% for l2vni in tenant.l2vnis %}
+  member vni {{ l2vni.vni }}
+    {# suppress-arp #}
+    ingress-replication protocol bgp
+{% endfor %}
+  member vni {{ tenant.l3vni }} associate-vrf
+{% endfor %}
+
+evpn
+{% for tenant in tenants %}
+{% for l2vni in tenant.l2vnis %}
+  vni {{ l2vni.vni }} l2
+    rd auto
+    route-target import {{ l2vni.rt }}
+    route-target export {{ l2vni.rt }}
+{% endfor %}
+{% endfor %}
